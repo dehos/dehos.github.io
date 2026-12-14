@@ -69,9 +69,105 @@ function showAuthGate(
     document.body.classList.remove(
         "auth-ready"
     );
+    leavePublicPreview();
 
     setAuthStatus(message, type);
 }
+
+/* Pratinjau publik: halaman awal terbuka tanpa login, semua data disensor.
+   Tidak ada data asli yang dimuat; isi di bawah hanya penanda statis. */
+const PREVIEW_MASK = "•••••";
+const PREVIEW_SKELETON =
+    '<div class="preview-skeleton" aria-hidden="true">' +
+    '<span></span><span></span><span></span><span></span>' +
+    '</div>';
+
+function previewShieldClick(event) {
+    if (!document.body.classList.contains("public-preview")) return;
+    if (event.target.closest("#authGate, #previewLoginButton, #previewBanner")) return;
+    event.preventDefault();
+    event.stopPropagation();
+    openLoginPrompt();
+}
+
+function showPublicPreview() {
+    const body = document.body;
+    body.classList.add("auth-locked", "public-preview");
+    body.classList.remove("auth-ready", "auth-prompt");
+
+    [
+        "totalBarang", "totalStok", "transaksiHariIni",
+        "omzetHariIni", "transaksiHariIniNote", "omzetHariIniNote",
+        "dashboardChartTotal", "targetPenjualanTotal",
+        "dashboardChartLabel", "targetPenjualanMonthLabel",
+        "targetPenjualanAchievement"
+    ].forEach(function(id) {
+        const el = document.getElementById(id);
+        if (el) el.textContent = PREVIEW_MASK;
+    });
+
+    [
+        "dashboardChart", "targetPenjualanList", "dashboardNegativeStock"
+    ].forEach(function(id) {
+        const el = document.getElementById(id);
+        if (el) el.innerHTML = PREVIEW_SKELETON;
+    });
+
+    const status = document.getElementById("databaseStatus");
+    if (status) status.hidden = true;
+
+    ["previewLoginButton", "previewBanner"].forEach(function(id) {
+        const el = document.getElementById(id);
+        if (el) el.hidden = false;
+    });
+
+    document.getElementById("mainContent")?.setAttribute("inert", "");
+    document.querySelector(".app-sidebar")?.setAttribute("inert", "");
+    document.querySelector(".app-mobile-nav")?.setAttribute("inert", "");
+
+    document.addEventListener("click", previewShieldClick, true);
+}
+
+function leavePublicPreview() {
+    const body = document.body;
+    if (!body.classList.contains("public-preview")) return;
+
+    body.classList.remove("public-preview", "auth-prompt");
+
+    ["previewLoginButton", "previewBanner", "authCloseButton"].forEach(function(id) {
+        const el = document.getElementById(id);
+        if (el) el.hidden = true;
+    });
+
+    const status = document.getElementById("databaseStatus");
+    if (status) status.hidden = false;
+
+    document.getElementById("mainContent")?.removeAttribute("inert");
+    document.querySelector(".app-sidebar")?.removeAttribute("inert");
+    document.querySelector(".app-mobile-nav")?.removeAttribute("inert");
+
+    document.removeEventListener("click", previewShieldClick, true);
+}
+
+function openLoginPrompt() {
+    if (!document.body.classList.contains("public-preview")) return;
+    document.body.classList.add("auth-prompt");
+    const close = document.getElementById("authCloseButton");
+    if (close) close.hidden = false;
+    document.getElementById("authEmail")?.focus();
+}
+
+function closeLoginPrompt() {
+    if (!document.body.classList.contains("public-preview")) return;
+    document.body.classList.remove("auth-prompt");
+    const close = document.getElementById("authCloseButton");
+    if (close) close.hidden = true;
+    document.getElementById("previewLoginButton")?.focus();
+}
+
+document.addEventListener("keydown", function(event) {
+    if (event.key === "Escape") closeLoginPrompt();
+});
 
 async function activateAdminSession(session) {
     if (!session) {
@@ -102,6 +198,7 @@ async function activateAdminSession(session) {
         return;
     }
 
+    leavePublicPreview();
     document.body.classList.remove(
         "auth-locked"
     );
@@ -215,6 +312,8 @@ async function signOutAdmin() {
         "Anda telah keluar dari aplikasi.",
         "success"
     );
+    // Muat ulang agar data asli hilang dari halaman dan kembali ke pratinjau tersensor.
+    window.location.reload();
 }
 
 // Passwords stay in form memory and go directly to Supabase Auth.
@@ -476,7 +575,7 @@ async function bootAuthenticatedApp() {
         } else if (data.session) {
             await activateAdminSession(data.session);
         } else {
-            showAuthGate();
+            showPublicPreview();
         }
     } catch {
         showAuthGate("Sesi tidak dapat diperiksa. Silakan masuk kembali.", "error");
